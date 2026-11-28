@@ -3,6 +3,7 @@
 ツーリング・ドライブの**新しい目的地・経由地**を提案するアプリケーションの設計。過去の走行実績（[MyKMLsMap](https://github.com/yzkn/MyKMLsMap) に赤線で描かれているもの）と重なりすぎない、新規開拓につながる提案をする。
 
 - 状態: 初版（設計のみ。実装は未着手）
+- 詳細: [detailed-design.md](detailed-design.md)
 - 範囲: この文書は「何を・どう作るか」を決める。実装・データの取り込み・公開は別の作業で行う
 
 ## 1. 目的と、目的にしないこと
@@ -29,12 +30,12 @@
 | 逆ジオコーディング | 国土地理院の `mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress` と、市区町村コードの表（`js/geo/muni.js`） |
 | タイルの取得 | `tiles/` の PBF は `Access-Control-Allow-Origin: *` で返る（z7・z12 の 1 枚ずつで確かめた）。ブラウザから直接読める |
 
-この構成に合わせ、RoutePlanning も**静的なウェブアプリ（GitHub Pages）**を基本にする。サーバーを持たない。
+この構成に合わせ、RoutePlanning も**静的なウェブアプリ**を基本にする。配置先は **Cloudflare Pages**（2026-11-28 利用者の指示で GitHub Pages から変更）。サーバーは持たず、経路 API のキーを隠す中継が要るときだけ Pages Functions を使う（[詳細設計](detailed-design.md) 1 章・7.3）。
 
 ## 3. 全体の構成
 
 ```
-[ブラウザ（GitHub Pages の静的ページ）]
+[ブラウザ（Cloudflare Pages の静的ページ）]
   ├─ 走行実績の読み込み … MyKMLsMap の公開タイル（PBF）／手元の KML ファイル
   ├─ 走行済みの格子（カバレッジ）を作る … ブラウザの中だけで計算・保存
   ├─ 候補地の取得 … 道の駅・峠・展望台など（静的な JSON と、必要なら Overpass API）
@@ -51,7 +52,7 @@
 | ベクタータイルの読み取り | `@mapbox/vector-tile` ＋ `pbf` | PBF から線の座標を取り出す |
 | 格子 | スリッピーマップのタイル番号（z14）、または H3 | 追加の依存が要らないのは前者。最初は z14 のタイル番号で始める（5.1） |
 | 空間の計算 | Turf.js（必要な関数だけ） | 線のバッファー・距離・線上の点 |
-| ビルド | 当面は無し（素の ES Modules）。重くなったら Vite | MyKMLsMap と同じく、静的ファイルを置くだけで動く |
+| ビルド | Vite（出力 `dist/` を Cloudflare Pages に置く） | 依存を npm で固定する。詳細は[詳細設計](detailed-design.md) 1.2 |
 
 依存の追加は、実装の段階で個別に決める（この文書では案にとどめる）。
 
