@@ -27,3 +27,143 @@ body {
 .status:empty {
   display: none;
 }
+
+/* 条件と候補（M3）。広い画面は左上に重ね、狭い画面は下に寄せる */
+.side {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 300px;
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.95);
+  color: #222;
+  font-size: 13px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.side h2 {
+  margin: 4px 0 6px;
+  font-size: 14px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.row .label {
+  min-width: 3.5em;
+  color: #555;
+}
+
+.row input[type='number'] {
+  width: 5em;
+}
+
+button[aria-pressed='true'] {
+  background: #333;
+  color: #fff;
+}
+
+.kinds {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kinds li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 2px 0;
+}
+
+.kinds input[type='number'] {
+  width: 4em;
+}
+
+.search-status {
+  margin: 6px 0;
+  color: #444;
+}
+
+.search-status:empty {
+  display: none;
+}
+
+.candidates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate {
+  display: grid;
+  grid-template-columns: 2em 1fr auto;
+  gap: 0 6px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.candidate:hover,
+.candidate[aria-current='true'] {
+  background: rgb(0 128 64 / 0.1);
+}
+
+.candidate .rank {
+  grid-row: span 2;
+  font-weight: bold;
+  color: rgb(0 128 64);
+}
+
+.candidate .kind {
+  color: #666;
+}
+
+.candidate .meta {
+  grid-column: 2 / 4;
+  color: #666;
+  font-size: 12px;
+}
+
+.attribution {
+  margin: 0 0 6px;
+  color: #666;
+  font-size: 11px;
+}
+
+.attribution:empty {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .side {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-height: 45%;
+  }
+
+  /* 右上のズームのボタンに重ねない */
+  .status {
+    left: 8px;
+    right: 48px;
+    transform: none;
+    text-align: center;
+  }
+}

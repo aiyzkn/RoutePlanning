@@ -85,3 +85,43 @@ export function densify(coords, stepM = 25) {
   if (prev[0] !== last[0] || prev[1] !== last[1]) out.push(last);
   return out;
 }
+
+/** z のタイル [x, y] の中心の経緯度 */
+export function tileCenter(z, x, y) {
+  const n = 2 ** z;
+  const lon = ((x + 0.5) / n) * 360 - 180;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
+  return [lon, lat];
+}
+
+/**
+ * 点から半径 radiusM の円を囲む経緯度の範囲（極の近くは考えない。日本の範囲で使う）
+ * @returns {{ west: number, south: number, east: number, north: number }}
+ */
+export function boundsAround([lon, lat], radiusM) {
+  const dLat = (radiusM / EARTH_RADIUS_M) * (180 / Math.PI);
+  const dLon = dLat / Math.cos((lat * Math.PI) / 180);
+  return { west: lon - dLon, south: lat - dLat, east: lon + dLon, north: lat + dLat };
+}
+
+/**
+ * 点から半径 radiusM の内に中心がある、z の粗い格子の番号（詳細設計 6.2 の N(p)）。
+ * 点の入る格子は、中心が外でも必ず含める
+ * @param {[number, number]} point
+ * @param {number} radiusM
+ * @param {number} [z]
+ * @returns {string[]}
+ */
+export function coarseCellsWithin(point, radiusM, z = COARSE_Z) {
+  const { west, south, east, north } = boundsAround(point, radiusM);
+  const [x0, y0] = lonLatToTile(west, north, z);
+  const [x1, y1] = lonLatToTile(east, south, z);
+  const own = coarseCell(point[0], point[1], z);
+  const out = new Set([own]);
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      if (distanceM(point, tileCenter(z, x, y)) <= radiusM) out.add(`${z}/${x}/${y}`);
+    }
+  }
+  return [...out].sort();
+}
