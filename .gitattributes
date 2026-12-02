@@ -1,2 +1,5 @@
 # 改行はリポジトリでも作業ツリーでも LF を基本にする（core.autocrlf の設定に左右されない）
 * text=auto eol=lf
+
+# 試験用の PBF（詳細設計 9 章）は、中身によって文字列と判定されて改行を変えられないよう、binary にする
+*.pbf binary
