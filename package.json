@@ -1,0 +1,21 @@
+{
+  "name": "routeplanning",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  },
+  "dependencies": {
+    "maplibre-gl": "6.18.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

@@ -1,0 +1,5 @@
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; connect-src 'self' https://yzkn.github.io https://cyberjapandata.gsi.go.jp https://router.project-osrm.org https://mreversegeocoder.gsi.go.jp; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: geolocation=(self)
