@@ -27,3 +27,10 @@ test('地図が読む先は、_headers の CSP（connect-src）で許してい�
     assert.ok(connect.includes(new URL(url.replace(/[{}]/g, '')).origin), url);
   }
 });
+
+test('走行済みの格子は、背景の上・実績の線の下に塗る', () => {
+  const ids = buildStyle().layers.map((l) => l.id);
+  assert.ok(ids.indexOf('pale') < ids.indexOf('coverage'));
+  assert.ok(ids.indexOf('coverage') < ids.indexOf('tracks'));
+  assert.equal(buildStyle().sources.coverage.type, 'geojson');
+});

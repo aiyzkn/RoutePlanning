@@ -6,6 +6,9 @@ export const TRACK_TILES = 'https://yzkn.github.io/MyKMLsMap/tiles/{z}/{x}/{y}.p
 /** 背景: 地理院タイルの淡色地図 */
 export const PALE_TILES = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png';
 
+/** 走行済みの格子の色（実績の赤線と見分けられる青） */
+export const COVERAGE_COLOR = 'rgb(0, 102, 204)';
+
 /**
  * 地図の style。実績の線は MyKMLsMap（gh-pages の js/mapbox.js）と同じ
  * 見た目（rgb(255, 0, 0)、幅 1、ソースの z 0〜18）にする
@@ -29,9 +32,20 @@ export function buildStyle() {
         minzoom: 0,
         maxzoom: 18,
       },
+      // 走行済みの粗い格子（詳細設計 3.1 の M2）。データは画面の動きに合わせて入れ替える
+      coverage: {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      },
     },
     layers: [
       { id: 'pale', type: 'raster', source: 'pale' },
+      {
+        id: 'coverage',
+        type: 'fill',
+        source: 'coverage',
+        paint: { 'fill-color': COVERAGE_COLOR, 'fill-opacity': 0.25, 'fill-outline-color': COVERAGE_COLOR },
+      },
       {
         id: 'tracks',
         type: 'line',
