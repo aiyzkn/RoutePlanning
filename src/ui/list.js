@@ -9,13 +9,15 @@ const hm = (sec) => {
   return m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時間 ${m % 60} 分`;
 };
 
+/** 経路の距離・時間・未走行の割合（M4） */
+export function routeText(r) {
+  const over = r.inBudget ? '' : '・予算超え';
+  return `経路 ${km(r.distanceM)}・${hm(r.durationS)}・経路の未走行 ${pct(r.ratio)}${over}`;
+}
+
 /** 候補の数値の行。経路を出せたら経路の値、出せなかったら理由、まだなら直線での見積もり（M4） */
 export function metaText(c) {
-  if (c.route) {
-    const r = c.route;
-    const over = r.inBudget ? '' : '・予算超え';
-    return `経路 ${km(r.distanceM)}・${hm(r.durationS)}・経路の未走行 ${pct(r.ratio)}${over}・点数 ${c.score.toFixed(2)}`;
-  }
+  if (c.route) return `${routeText(c.route)}・点数 ${c.score.toFixed(2)}`;
   const est = `直線 ${km(c.straightM)}・推定 ${km(c.tripM)}・未走行の格子 ${pct(c.N)}・点数 ${c.score.toFixed(2)}`;
   return c.routeError ? `経路を出せない（${est}）` : est;
 }

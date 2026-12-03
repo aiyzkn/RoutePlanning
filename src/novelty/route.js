@@ -60,6 +60,9 @@ export function tilesAlong(legs, { stepM = STEP_M, z = FINE_SOURCE_Z, deg = FINE
   return [...seen.values()];
 }
 
+/** 点の判定: 未走行 / 走行済み / この経路の前の区間で通る（往復の重なり） */
+export const MARK = { fresh: 0, covered: 1, planned: 2 };
+
 /**
  * 経路の未走行の割合（詳細設計 6.3）。
  * 点の格子と周り 8 つの格子のどれかが走行済みなら「既走」。
@@ -67,22 +70,56 @@ export function tilesAlong(legs, { stepM = STEP_M, z = FINE_SOURCE_Z, deg = FINE
  * （同じ道を往復しても、新しさを二重に数えない）
  * @param {[number, number][][]} legs
  * @param {Set<string>} covered 走行済みの細かい格子
- * @param {{ stepM?: number }} [opts]
- * @returns {{ ratio: number, points: number, fresh: number, freshM: number }}
- *   freshM は未走行の点の数 × 間隔（未走行の距離の目安。M5 の経由地の提案で使う）
+ * @param {{ stepM?: number, detail?: boolean }} [opts] detail なら区間ごとの点と判定（MARK）も返す
+ * @returns {{ ratio: number, points: number, fresh: number, freshM: number, legPoints?: [number, number][][], marks?: number[][] }}
+ *   freshM は未走行の点の数 × 間隔（未走行の距離の目安。経由地の提案で使う）
  */
-export function routeNovelty(legs, covered, { stepM = STEP_M } = {}) {
+export function routeNovelty(legs, covered, { stepM = STEP_M, detail = false } = {}) {
   const planned = new Set();
   let points = 0;
   let fresh = 0;
+  const legPoints = [];
+  const marks = [];
   for (const leg of legs) {
-    const cells = densify(leg, stepM).map(([lon, lat]) => fineCell(lon, lat));
-    for (const cell of cells) {
-      points += 1;
-      const known = fineNeighbors(cell).some((c) => covered.has(c) || planned.has(c));
-      if (!known) fresh += 1;
-    }
+    const pts = densify(leg, stepM);
+    const cells = pts.map(([lon, lat]) => fineCell(lon, lat));
+    const legMarks = cells.map((cell) => {
+      const near = fineNeighbors(cell);
+      if (near.some((c) => covered.has(c))) return MARK.covered;
+      if (near.some((c) => planned.has(c))) return MARK.planned;
+      return MARK.fresh;
+    });
+    points += cells.length;
+    fresh += legMarks.filter((m) => m === MARK.fresh).length;
     for (const cell of cells) planned.add(cell);
+    if (detail) {
+      legPoints.push(pts);
+      marks.push(legMarks);
+    }
   }
-  return { ratio: points ? fresh / points : 0, points, fresh, freshM: fresh * stepM };
+  const out = { ratio: points ? fresh / points : 0, points, fresh, freshM: fresh * stepM };
+  return detail ? { ...out, legPoints, marks } : out;
+}
+
+/**
+ * 判定が mark の点が続く部分を、線の集まり（MultiLineString の座標）にする。1 点だけの部分は捨てる
+ * @param {[number, number][][]} legPoints
+ * @param {number[][]} marks
+ * @param {number} mark
+ * @returns {[number, number][][]}
+ */
+export function runsOf(legPoints, marks, mark) {
+  const out = [];
+  legPoints.forEach((pts, li) => {
+    let run = [];
+    pts.forEach((p, k) => {
+      if (marks[li][k] === mark) run.push(p);
+      else {
+        if (run.length >= 2) out.push(run);
+        run = [];
+      }
+    });
+    if (run.length >= 2) out.push(run);
+  });
+  return out;
 }

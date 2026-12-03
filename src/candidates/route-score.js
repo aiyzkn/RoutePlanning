@@ -1,6 +1,6 @@
 // 上位 K 件の経路を計算し、経路の未走行の割合で付け直す（詳細設計 3.1 の M4・6.3）。
 // 経路と細かい格子の取得は引数で受け取る（ブラウザの API に依存しない。node --test で試験する）。
-import { routeNovelty, splitLegs, tilesAlong } from '../novelty/route.js';
+import { MARK, routeNovelty, runsOf, splitLegs, tilesAlong } from '../novelty/route.js';
 import { DEFAULT_SETTINGS, routedAccessibility } from '../scoring/score.js';
 
 /**
@@ -14,36 +14,49 @@ export function routePoints(origin, coord, roundTrip = true) {
 }
 
 /**
- * 1 件の候補に経路を付けて採点しなおす。
- * score = R^α × A × F'（R = 経路の未走行の割合、F' = 経路の距離・時間での行きやすさ）
- * @param {{ coord: [number, number], A: number }} item
- * @param {{ origin: [number, number], budget: { kind: 'time' | 'distance', value: number }, roundTrip?: boolean, settings?: object }} cond
+ * 点の並びで経路を計算し、未走行の割合・行きやすさを付ける（M4 の付け直しと、M5 の経由地の提案で使う）
+ * @param {[number, number][]} points
+ * @param {{ budget: { kind: 'time' | 'distance', value: number }, settings?: object }} cond
  * @param {{
- *   route: (points: [number, number][], opts?: { signal?: AbortSignal }) => Promise<{ geometry: { coordinates: [number, number][] }, distanceM: number, durationS: number, waypoints?: [number, number][] }>,
+ *   route: (points: [number, number][], opts?: { signal?: AbortSignal }) => Promise<{ geometry: { type: 'LineString', coordinates: [number, number][] }, distanceM: number, durationS: number, waypoints?: [number, number][] }>,
  *   loadFine: (tiles: [number, number, number][]) => Promise<Set<string>>,
  *   signal?: AbortSignal,
  * }} deps
  */
-export async function scoreByRoute(item, cond, { route, loadFine, signal }) {
+export async function evaluateRoute(points, cond, { route, loadFine, signal }) {
   const settings = { ...DEFAULT_SETTINGS, ...cond.settings };
-  const r = await route(routePoints(cond.origin, item.coord, cond.roundTrip ?? true), { signal });
+  const r = await route(points, { signal });
   const legs = splitLegs(r.geometry.coordinates, r.waypoints);
   const covered = await loadFine(tilesAlong(legs));
-  const nov = routeNovelty(legs, covered);
+  const nov = routeNovelty(legs, covered, { detail: true });
   const F = routedAccessibility(r, cond.budget);
   return {
-    ...item,
-    route: {
-      geometry: r.geometry,
-      distanceM: r.distanceM,
-      durationS: r.durationS,
-      ratio: nov.ratio,
-      freshM: nov.freshM,
-      fresh: nov.ratio >= settings.freshRatio,
-      inBudget: F > 0,
-    },
-    score: nov.ratio ** settings.alpha * item.A * F,
+    points,
+    geometry: r.geometry,
+    distanceM: r.distanceM,
+    durationS: r.durationS,
+    ratio: nov.ratio,
+    freshM: nov.freshM,
+    fresh: nov.ratio >= settings.freshRatio,
+    F,
+    inBudget: F > 0,
+    // 地図に別の色で出す未走行の区間（基本設計 6 章）と、経由地の提案で使う往復の重なり（詳細設計 6.4）
+    freshLines: runsOf(nov.legPoints, nov.marks, MARK.fresh),
+    overlap: nov.legPoints.flatMap((pts, li) => pts.filter((_, k) => nov.marks[li][k] === MARK.planned)),
   };
+}
+
+/**
+ * 1 件の候補に経路を付けて採点しなおす。
+ * score = R^α × A × F'（R = 経路の未走行の割合、F' = 経路の距離・時間での行きやすさ）
+ * @param {{ coord: [number, number], A: number }} item
+ * @param {{ origin: [number, number], budget: { kind: 'time' | 'distance', value: number }, roundTrip?: boolean, settings?: object }} cond
+ * @param {Parameters<typeof evaluateRoute>[2]} deps
+ */
+export async function scoreByRoute(item, cond, deps) {
+  const settings = { ...DEFAULT_SETTINGS, ...cond.settings };
+  const r = await evaluateRoute(routePoints(cond.origin, item.coord, cond.roundTrip ?? true), cond, deps);
+  return { ...item, route: r, score: r.ratio ** settings.alpha * item.A * r.F };
 }
 
 /**

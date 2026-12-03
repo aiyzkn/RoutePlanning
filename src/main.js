@@ -7,7 +7,10 @@ import { fetchTileLines, mapLimit } from './tracks/tile-source.js';
 import { keyValueStore, openDb, STORES } from './storage/idb.js';
 import { loadCandidates, SOURCE_LABELS } from './candidates/load.js';
 import { candidatesToGeoJSON, searchCandidates } from './candidates/search.js';
-import { routeCandidates } from './candidates/route-score.js';
+import { evaluateRoute, routeCandidates } from './candidates/route-score.js';
+import { suggestWaypoints } from './waypoints/greedy.js';
+import { KINDS } from './scoring/score.js';
+import { moveStop, renderDetail } from './ui/detail.js';
 import { createRouter } from './routing/index.js';
 import { renderPanel } from './ui/panel.js';
 import { renderList } from './ui/list.js';
@@ -117,22 +120,152 @@ const candidatesPromise = loadCandidates({ base: import.meta.env.BASE_URL }).the
   },
 );
 
+/** 経路の計算に渡すもの（経路 API と、経路の周りの細かい格子） */
+function routeDeps(signal) {
+  return {
+    route: router.route,
+    loadFine: (tileList) =>
+      loadFineCoverage(tileList, {
+        getLines: (z, x, y) => fetchTileLines(z, x, y, { signal }),
+        cache,
+        mapLimit,
+        signal,
+      }),
+    signal,
+  };
+}
+
+const fc = (features) => ({ type: 'FeatureCollection', features });
+
 function showItems() {
   const { candidates: items, selected } = state.get();
   const selectedId = selected?.id ?? null;
   map.getSource('candidates')?.setData(candidatesToGeoJSON(items, selectedId));
-  const geometry = items.find((c) => c.id === selectedId)?.route?.geometry;
-  map.getSource('route')?.setData({
-    type: 'FeatureCollection',
-    features: geometry ? [{ type: 'Feature', properties: {}, geometry }] : [],
-  });
+  const r = selected?.route;
+  map.getSource('route')?.setData(fc(r ? [{ type: 'Feature', properties: {}, geometry: r.geometry }] : []));
+  map.getSource('route-fresh')?.setData(
+    fc(r?.freshLines?.length ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: r.freshLines } }] : []),
+  );
+  const ws = (selected?.stops ?? []).filter((st) => st.kind === 'waypoint');
+  map.getSource('waypoints')?.setData(
+    fc(ws.map((w) => ({ type: 'Feature', properties: { name: w.name }, geometry: { type: 'Point', coordinates: w.coord } }))),
+  );
   renderList(listEl, items, { selectedId, onSelect: (id) => select(id, { fly: true }) });
+  renderDetail(detailEl, items.find((c) => c.id === selectedId), selected, detailActions);
 }
 
+// --- 経路の詳細（M5） ---
+const detailEl = document.getElementById('detail');
+let detailCtl;
+
+/** 選んだ候補の状態を書き換える（別の候補に替わっていたら書かない） */
+function patchSelected(id, patch) {
+  const cur = state.get().selected;
+  if (cur?.id === id) state.set({ selected: { ...cur, ...patch } });
+}
+
+/** 経由地の並びで経路を計算しなおす */
+async function recompute(stops) {
+  detailCtl?.abort();
+  const ctl = new AbortController();
+  detailCtl = ctl;
+  const { id } = state.get().selected;
+  patchSelected(id, { stops, busy: '経路を計算しています…', message: '' });
+  try {
+    const r = await evaluateRoute(stops.map((st) => st.coord), state.get(), routeDeps(ctl.signal));
+    if (!ctl.signal.aborted) patchSelected(id, { route: r, busy: '' });
+  } catch (err) {
+    if (ctl.signal.aborted) return;
+    console.error(err);
+    patchSelected(id, { route: null, busy: '', message: '経路を出せませんでした' });
+  }
+}
+
+const STOP_MESSAGES = {
+  max: '経由地を上限（3 か所）まで足しました',
+  calls: '経路の計算の回数の上限（30 回）に達したので止めました',
+  'no-gain': '未走行の区間を増やせる経由地が、これ以上見つかりませんでした',
+  'no-overlap': '行きと帰りで重なる区間が無いので、提案する経由地がありません',
+};
+
+async function suggest() {
+  const sel = state.get().selected;
+  if (!sel?.route) return;
+  detailCtl?.abort();
+  const ctl = new AbortController();
+  detailCtl = ctl;
+  const s = state.get();
+  const kinds = new Set(s.kinds?.length ? s.kinds : KINDS);
+  const pool = (await candidatesPromise).filter((c) => kinds.has(c.kind));
+  const byKey = new Map(
+    [...sel.stops, ...pool.map((c) => ({ ...c, kind: 'waypoint' }))].map((st) => [st.coord.join(','), st]),
+  );
+  // 出発地・目的地は、同じ座標の候補で上書きされないよう、後から入れ直す
+  for (const st of sel.stops) byKey.set(st.coord.join(','), st);
+  patchSelected(sel.id, { busy: '経由地を探しています…', message: '' });
+  try {
+    const deps = routeDeps(ctl.signal);
+    const result = await suggestWaypoints(
+      {
+        points: sel.stops.map((st) => st.coord),
+        route: sel.route,
+        waypoints: sel.stops.filter((st) => st.kind === 'waypoint'),
+      },
+      pool,
+      (points) => evaluateRoute(points, s, deps),
+      {
+        exclude: sel.stops.map((st) => st.id),
+        signal: ctl.signal,
+        onProgress: (calls) => patchSelected(sel.id, { busy: `経由地を探しています…（経路の計算 ${calls} 回）` }),
+      },
+    );
+    if (ctl.signal.aborted) return;
+    // 始点・終点は元のまま（往復では同じ座標なので、位置で決める）。間の点は座標から引き当てる
+    const last = result.points.length - 1;
+    const stops = result.points.map((coord, k) => {
+      if (k === 0) return sel.stops[0];
+      if (k === last) return sel.stops[sel.stops.length - 1];
+      const st = byKey.get(coord.join(','));
+      return { id: st.id, name: st.name, coord: st.coord, kind: st.kind };
+    });
+    const added = result.waypoints.length - sel.stops.filter((st) => st.kind === 'waypoint').length;
+    patchSelected(sel.id, {
+      stops,
+      route: result.route,
+      busy: '',
+      message: `${added ? `経由地を ${added} か所足しました。` : ''}${STOP_MESSAGES[result.stop]}`,
+    });
+  } catch (err) {
+    if (ctl.signal.aborted) return;
+    console.error(err);
+    patchSelected(sel.id, { busy: '', message: '経由地を提案できませんでした' });
+  }
+}
+
+const detailActions = {
+  onMove(i, dir) {
+    recompute(moveStop(state.get().selected.stops, i, dir));
+  },
+  onRemove(i) {
+    recompute(state.get().selected.stops.filter((_, k) => k !== i));
+  },
+  onSuggest: suggest,
+  onClose() {
+    detailCtl?.abort();
+    state.set({ selected: null });
+  },
+};
+
 function select(id, { fly }) {
-  const item = state.get().candidates.find((c) => c.id === id);
+  const s = state.get();
+  const item = s.candidates.find((c) => c.id === id);
   if (!item) return;
-  state.set({ selected: { id: item.id } });
+  detailCtl?.abort();
+  const origin = { id: 'origin', name: '出発地', coord: s.origin, kind: 'origin' };
+  const dest = { id: item.id, name: item.name, coord: item.coord, kind: 'dest' };
+  const stops = s.roundTrip ? [origin, dest, { ...origin, id: 'origin-end' }] : [origin, dest];
+  state.set({ selected: { id: item.id, stops, route: item.route ?? null, busy: '', message: '' } });
+  if (!item.route) recompute(stops);
   if (fly) map.easeTo({ center: item.coord, zoom: Math.max(map.getZoom(), 10) });
 }
 
@@ -140,6 +273,7 @@ let controller;
 let timer = 0;
 async function search() {
   controller?.abort();
+  detailCtl?.abort();
   const ctl = new AbortController();
   controller = ctl;
   const s = state.get();
@@ -178,15 +312,7 @@ async function search() {
     searchStatus.textContent = `${scoredText}。経路を計算しています…`;
     // 上位 K 件の経路を計算し、経路の未走行の割合で付け直す（詳細設計 3.1 の M4）
     const routed = await routeCandidates(result.items, s, {
-      route: router.route,
-      loadFine: (tileList) =>
-        loadFineCoverage(tileList, {
-          getLines: (z, x, y) => fetchTileLines(z, x, y, { signal: ctl.signal }),
-          cache,
-          mapLimit,
-          signal: ctl.signal,
-        }),
-      signal: ctl.signal,
+      ...routeDeps(ctl.signal),
       onUpdate(items, done, total) {
         if (ctl.signal.aborted) return;
         state.set({ candidates: items });

@@ -49,6 +49,9 @@ export function buildStyle() {
       candidates: { type: 'geojson', data: empty() },
       // 選んだ候補の経路（M4）
       route: { type: 'geojson', data: empty() },
+      // 経路のうち未走行の区間（基本設計 6 章）と、足した経由地（M5）
+      'route-fresh': { type: 'geojson', data: empty() },
+      waypoints: { type: 'geojson', data: empty() },
       // 出発地（保存しない。画面の中だけ）
       origin: { type: 'geojson', data: empty() },
     },
@@ -73,7 +76,14 @@ export function buildStyle() {
         type: 'line',
         source: 'route',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': ROUTE_COLOR, 'line-width': 4, 'line-opacity': 0.8 },
+        paint: { 'line-color': ROUTE_COLOR, 'line-width': 4, 'line-opacity': 0.35 },
+      },
+      {
+        id: 'route-fresh',
+        type: 'line',
+        source: 'route-fresh',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ROUTE_COLOR, 'line-width': 5, 'line-opacity': 0.95 },
       },
       {
         id: 'candidates',
@@ -85,6 +95,17 @@ export function buildStyle() {
           'circle-opacity': ['interpolate', ['linear'], ['get', 'score'], 0, 0.35, 1, 1],
           'circle-stroke-color': '#fff',
           'circle-stroke-width': ['case', ['get', 'selected'], 3, 1],
+        },
+      },
+      {
+        id: 'waypoints',
+        type: 'circle',
+        source: 'waypoints',
+        paint: {
+          'circle-radius': 7,
+          'circle-color': ROUTE_COLOR,
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 2,
         },
       },
       {
