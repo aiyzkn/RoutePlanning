@@ -176,3 +176,79 @@ button[aria-pressed='true'] {
     text-align: center;
   }
 }
+
+/* 経路の詳細（M5） */
+.detail {
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid rgb(128 0 160 / 0.4);
+  border-radius: 4px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.detail .meta,
+.detail .note,
+.detail .detail-status {
+  margin: 4px 0;
+  color: #666;
+  font-size: 12px;
+}
+
+.detail .warn {
+  margin: 4px 0;
+  color: rgb(160 60 0);
+  font-size: 12px;
+}
+
+.stops {
+  margin: 6px 0;
+  padding-left: 1.5em;
+}
+
+.stop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.stop-waypoint .stop-name {
+  color: rgb(128 0 160);
+  font-weight: bold;
+}
+
+.stop-actions button {
+  min-width: 2em;
+}
+
+.export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.export p {
+  flex-basis: 100%;
+}
+
+.export .button {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid #888;
+  border-radius: 3px;
+  color: inherit;
+  text-decoration: none;
+}
