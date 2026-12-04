@@ -7,7 +7,7 @@ import {
   decodeTile, tilesInBounds, tileUrl, fetchTileLines, mapLimit,
 } from '../src/tracks/tile-source.js';
 import {
-  linesToCells, coarseCellPolygon, coarseCellsToGeoJSON, loadCoarseCoverage, MAX_AGE_MS,
+  linesToCells, coarseCellPolygon, coarseCellsToGeoJSON, loadCoarseCoverage, loadFineCoverage, MAX_AGE_MS,
 } from '../src/coverage/coverage.js';
 import { planViewTiles, MAX_TILES } from '../src/coverage/view.js';
 import { coarseCell, distanceM } from '../src/coverage/grid.js';
@@ -119,6 +119,21 @@ test('loadCoarseCoverage: 保存が新しければ読まず、古ければ読み
   await loadCoarseCoverage([tile], { ...deps, onTile: (c) => seen.push(c) });
   assert.equal(fetched, 2);
   assert.equal(seen.length, 1);
+});
+
+test('loadFineCoverage: 細かい格子を作って保存し、2 回目は保存から出す', async () => {
+  const store = new Map();
+  const cache = { get: async (k) => store.get(k), put: async (k, v) => { store.set(k, v); } };
+  let fetched = 0;
+  const getLines = async () => { fetched += 1; return FIXTURE_LINES; };
+  const tile = [14, 1, 2]; // 番号は保存のキーにだけ使う（線は getLines が返す架空のもの）
+  const first = await loadFineCoverage([tile], { getLines, cache, mapLimit });
+  assert.ok(first.size > 0);
+  assert.ok([...first].every((c) => c.startsWith('f/')));
+  assert.deepEqual(store.get('14/1/2').fine, [...first].sort());
+  const second = await loadFineCoverage([tile], { getLines, cache, mapLimit });
+  assert.equal(fetched, 1);
+  assert.deepEqual(second, first);
 });
 
 test('loadCoarseCoverage: 取り消したら、それ以降のタイルを読まない', async () => {

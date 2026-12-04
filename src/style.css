@@ -139,6 +139,15 @@ button[aria-pressed='true'] {
   font-size: 12px;
 }
 
+.candidate .badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(128 0 160);
+  color: #fff;
+  font-size: 11px;
+}
+
 .attribution {
   margin: 0 0 6px;
   color: #666;

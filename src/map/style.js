@@ -12,6 +12,9 @@ export const COVERAGE_COLOR = 'rgb(0, 102, 204)';
 /** 候補地の色（点数の高いものほど濃い。実績の赤・格子の青と見分けられる緑系） */
 export const CANDIDATE_COLOR = 'rgb(0, 128, 64)';
 
+/** 選んだ候補の経路の色（実績の赤・格子の青・候補の緑と見分けられる紫） */
+export const ROUTE_COLOR = 'rgb(128, 0, 160)';
+
 /** 出発地の色 */
 export const ORIGIN_COLOR = 'rgb(20, 20, 20)';
 
@@ -44,6 +47,8 @@ export function buildStyle() {
       coverage: { type: 'geojson', data: empty() },
       // 採点した候補（M3）。properties: id・name・rank・score・selected
       candidates: { type: 'geojson', data: empty() },
+      // 選んだ候補の経路（M4）
+      route: { type: 'geojson', data: empty() },
       // 出発地（保存しない。画面の中だけ）
       origin: { type: 'geojson', data: empty() },
     },
@@ -62,6 +67,13 @@ export function buildStyle() {
         'source-layer': 'All',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': 'rgb(255, 0, 0)', 'line-width': 1 },
+      },
+      {
+        id: 'route',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ROUTE_COLOR, 'line-width': 4, 'line-opacity': 0.8 },
       },
       {
         id: 'candidates',

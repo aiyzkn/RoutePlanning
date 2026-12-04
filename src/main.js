@@ -2,11 +2,13 @@
 import { createState, loadPrefs, savePrefs, PERSISTED_KEYS } from './state.js';
 import { createMap } from './map/map.js';
 import { attachCoverage } from './coverage/view.js';
-import { loadCoarseCoverage } from './coverage/coverage.js';
+import { loadCoarseCoverage, loadFineCoverage } from './coverage/coverage.js';
 import { fetchTileLines, mapLimit } from './tracks/tile-source.js';
 import { keyValueStore, openDb, STORES } from './storage/idb.js';
 import { loadCandidates, SOURCE_LABELS } from './candidates/load.js';
 import { candidatesToGeoJSON, searchCandidates } from './candidates/search.js';
+import { routeCandidates } from './candidates/route-score.js';
+import { createRouter } from './routing/index.js';
 import { renderPanel } from './ui/panel.js';
 import { renderList } from './ui/list.js';
 import './style.css';
@@ -46,6 +48,9 @@ const coverage = attachCoverage(map, {
     else statusEl.textContent = MESSAGES[s] ?? '';
   },
 });
+
+// --- 経路（M4）。試作は OSRM の公開デモ（詳細設計 7.2。本番で使い続けるかは未決: 10 章 #6） ---
+const router = createRouter({ provider: 'osrm' });
 
 // --- 条件と候補（M3） ---
 const searchStatus = document.getElementById('search-status');
@@ -116,6 +121,11 @@ function showItems() {
   const { candidates: items, selected } = state.get();
   const selectedId = selected?.id ?? null;
   map.getSource('candidates')?.setData(candidatesToGeoJSON(items, selectedId));
+  const geometry = items.find((c) => c.id === selectedId)?.route?.geometry;
+  map.getSource('route')?.setData({
+    type: 'FeatureCollection',
+    features: geometry ? [{ type: 'Feature', properties: {}, geometry }] : [],
+  });
   renderList(listEl, items, { selectedId, onSelect: (id) => select(id, { fly: true }) });
 }
 
@@ -160,13 +170,39 @@ async function search() {
     });
     if (ctl.signal.aborted) return;
     state.set({ candidates: result.items, selected: null });
-    searchStatus.textContent = result.inBudget
-      ? `予算の内の ${result.inBudget} 件のうち、上位 ${result.scored} 件を採点しました`
-      : '予算の内に候補がありません。予算を増やすか、種類を広げてください';
+    if (!result.inBudget) {
+      searchStatus.textContent = '予算の内に候補がありません。予算を増やすか、種類を広げてください';
+      return;
+    }
+    const scoredText = `予算の内の ${result.inBudget} 件のうち、上位 ${result.scored} 件を採点しました`;
+    searchStatus.textContent = `${scoredText}。経路を計算しています…`;
+    // 上位 K 件の経路を計算し、経路の未走行の割合で付け直す（詳細設計 3.1 の M4）
+    const routed = await routeCandidates(result.items, s, {
+      route: router.route,
+      loadFine: (tileList) =>
+        loadFineCoverage(tileList, {
+          getLines: (z, x, y) => fetchTileLines(z, x, y, { signal: ctl.signal }),
+          cache,
+          mapLimit,
+          signal: ctl.signal,
+        }),
+      signal: ctl.signal,
+      onUpdate(items, done, total) {
+        if (ctl.signal.aborted) return;
+        state.set({ candidates: items });
+        searchStatus.textContent = `${scoredText}。経路を計算中 ${done} / ${total}`;
+      },
+    });
+    if (ctl.signal.aborted) return;
+    const failed = routed.failed ? `（経路を出せない ${routed.failed} 件）` : '';
+    searchStatus.textContent = `${scoredText}。上位 ${routed.routed + routed.failed} 件の経路を計算しました${failed}`;
   } catch (err) {
     if (ctl.signal.aborted) return;
     console.error(err);
-    searchStatus.textContent = '候補を探せませんでした（走行実績のタイルを読めない）';
+    const listed = state.get().candidates.length > 0;
+    searchStatus.textContent = listed
+      ? '経路の周りの走行実績を読めませんでした（一覧は直線での見積もり）'
+      : '候補を探せませんでした（走行実績のタイルを読めない）';
   }
 }
 
@@ -185,4 +221,4 @@ state.subscribe((s) => {
 searchStatus.textContent = '出発地を入れると、候補を探します';
 
 // 開発のときだけ、ブラウザのコンソールから触れるようにする
-if (import.meta.env.DEV) Object.assign(window, { routeplanning: { state, map, coverage, setOrigin } });
+if (import.meta.env.DEV) Object.assign(window, { routeplanning: { state, map, coverage, setOrigin, router } });

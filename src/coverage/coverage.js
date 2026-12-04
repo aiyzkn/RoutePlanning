@@ -67,35 +67,57 @@ export function coarseCellsToGeoJSON(cells) {
 }
 
 /**
- * タイルを読み（保存があればそれを使い）、粗い格子の集合を作る。読みながら onTile で知らせる
- * @param {[number, number, number][]} tiles [z, x, y] の配列（z は COARSE_SOURCE_Z）
+ * タイルを読み（保存があればそれを使い）、格子の集合を作る。読みながら onTile で知らせる。
+ * 保存は「z/x/y」ごとに { coarse, fine, fetchedAt }。z12 の fine は空（細かい格子は z14 から作る。詳細設計 6.1）
+ * @param {[number, number, number][]} tiles [z, x, y] の配列
+ * @param {'coarse' | 'fine'} kind
  * @param {{
  *   getLines: (z: number, x: number, y: number) => Promise<[number, number][][]>,
  *   cache?: { get: (key: string) => Promise<any>, put: (key: string, value: any) => Promise<void> },
  *   mapLimit: <T, R>(items: T[], fn: (item: T) => Promise<R>) => Promise<R[]>,
- *   onTile?: (coarse: string[]) => void,
+ *   onTile?: (cells: string[]) => void,
  *   now?: () => number,
  *   maxAgeMs?: number,
  *   signal?: AbortSignal,
  * }} deps
  * @returns {Promise<Set<string>>}
  */
-export async function loadCoarseCoverage(tiles, deps) {
+async function loadCells(tiles, kind, deps) {
   const { getLines, cache, mapLimit, onTile, now = Date.now, maxAgeMs = MAX_AGE_MS, signal } = deps;
+  const fine = kind === 'fine';
   const all = new Set();
   await mapLimit(tiles, async ([z, x, y]) => {
     if (signal?.aborted) return;
     const key = `${z}/${x}/${y}`;
     let entry = cache ? await cache.get(key) : undefined;
-    if (!entry || now() - entry.fetchedAt > maxAgeMs) {
+    if (!entry || now() - entry.fetchedAt > maxAgeMs || (fine && !Array.isArray(entry.fine))) {
       const lines = await getLines(z, x, y);
-      // 細かい格子は経路の周りだけを z14 から読む（詳細設計 6.1・6.3。M4）
-      entry = { ...linesToCells(lines, { fine: false }), fetchedAt: now() };
+      entry = { ...linesToCells(lines, { fine }), fetchedAt: now() };
       if (cache) await cache.put(key, entry);
     }
     if (signal?.aborted) return;
-    for (const c of entry.coarse) all.add(c);
-    onTile?.(entry.coarse);
+    const cells = entry[kind];
+    for (const c of cells) all.add(c);
+    onTile?.(cells);
   });
   return all;
+}
+
+/**
+ * z12 のタイルから、粗い格子の集合を作る（表示範囲・候補の周り）。
+ * 細かい格子は経路の周りだけを z14 から読む（loadFineCoverage。詳細設計 6.1・6.3）
+ * @param {[number, number, number][]} tiles z は COARSE_SOURCE_Z
+ * @param {Parameters<typeof loadCells>[2]} deps
+ */
+export function loadCoarseCoverage(tiles, deps) {
+  return loadCells(tiles, 'coarse', deps);
+}
+
+/**
+ * z14 のタイルから、細かい格子の集合を作る（経路の周り。詳細設計 6.3 の 2）
+ * @param {[number, number, number][]} tiles z は 14（novelty/route.js の tilesAlong）
+ * @param {Parameters<typeof loadCells>[2]} deps
+ */
+export function loadFineCoverage(tiles, deps) {
+  return loadCells(tiles, 'fine', deps);
 }

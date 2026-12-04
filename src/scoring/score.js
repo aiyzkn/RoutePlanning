@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   speedKmh: 40, // 平均の速さ（予算が時間のとき）
   alpha: 1.0, // 新しさの重さ α
   topK: 20, // 経路を計算する件数 K（M4）
+  freshRatio: 0.6, // 新規開拓とみなす経路の未走行の割合（M4）
 };
 
 /**
@@ -64,6 +65,17 @@ export function estimatedTripM(straightM, { roundTrip = true, roadFactor = DEFAU
 export function accessibility(tripM, budgetM) {
   if (!(budgetM > 0) || tripM > budgetM) return 0;
   return 1 - 0.3 * (tripM / budgetM) ** 2;
+}
+
+/**
+ * 経路を計算したあとの行きやすさ。予算が距離なら経路の距離、時間なら所要時間で、accessibility と同じ式
+ * @param {{ distanceM: number, durationS: number }} route
+ * @param {{ kind: 'time' | 'distance', value: number }} budget
+ */
+export function routedAccessibility(route, budget) {
+  const v = Number(budget?.value);
+  if (!(v > 0)) return 0;
+  return budget.kind === 'time' ? accessibility(route.durationS, v * 3600) : accessibility(route.distanceM, v * 1000);
 }
 
 /**
