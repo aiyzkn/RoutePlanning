@@ -9,6 +9,14 @@ export const PALE_TILES = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}
 /** 走行済みの格子の色（実績の赤線と見分けられる青） */
 export const COVERAGE_COLOR = 'rgb(0, 102, 204)';
 
+/** 候補地の色（点数の高いものほど濃い。実績の赤・格子の青と見分けられる緑系） */
+export const CANDIDATE_COLOR = 'rgb(0, 128, 64)';
+
+/** 出発地の色 */
+export const ORIGIN_COLOR = 'rgb(20, 20, 20)';
+
+const empty = () => ({ type: 'FeatureCollection', features: [] });
+
 /**
  * 地図の style。実績の線は MyKMLsMap（gh-pages の js/mapbox.js）と同じ
  * 見た目（rgb(255, 0, 0)、幅 1、ソースの z 0〜18）にする
@@ -33,10 +41,11 @@ export function buildStyle() {
         maxzoom: 18,
       },
       // 走行済みの粗い格子（詳細設計 3.1 の M2）。データは画面の動きに合わせて入れ替える
-      coverage: {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      },
+      coverage: { type: 'geojson', data: empty() },
+      // 採点した候補（M3）。properties: id・name・rank・score・selected
+      candidates: { type: 'geojson', data: empty() },
+      // 出発地（保存しない。画面の中だけ）
+      origin: { type: 'geojson', data: empty() },
     },
     layers: [
       { id: 'pale', type: 'raster', source: 'pale' },
@@ -53,6 +62,29 @@ export function buildStyle() {
         'source-layer': 'All',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': 'rgb(255, 0, 0)', 'line-width': 1 },
+      },
+      {
+        id: 'candidates',
+        type: 'circle',
+        source: 'candidates',
+        paint: {
+          'circle-radius': ['case', ['get', 'selected'], 9, 6],
+          'circle-color': CANDIDATE_COLOR,
+          'circle-opacity': ['interpolate', ['linear'], ['get', 'score'], 0, 0.35, 1, 1],
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': ['case', ['get', 'selected'], 3, 1],
+        },
+      },
+      {
+        id: 'origin',
+        type: 'circle',
+        source: 'origin',
+        paint: {
+          'circle-radius': 7,
+          'circle-color': ORIGIN_COLOR,
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 2,
+        },
       },
     ],
   };

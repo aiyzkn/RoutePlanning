@@ -34,3 +34,13 @@ test('走行済みの格子は、背景の上・実績の線の下に塗る', ()
   assert.ok(ids.indexOf('coverage') < ids.indexOf('tracks'));
   assert.equal(buildStyle().sources.coverage.type, 'geojson');
 });
+
+test('候補地と出発地は、実績の線の上に描く', () => {
+  const style = buildStyle();
+  const ids = style.layers.map((l) => l.id);
+  assert.ok(ids.indexOf('tracks') < ids.indexOf('candidates'));
+  assert.ok(ids.indexOf('candidates') < ids.indexOf('origin'));
+  assert.equal(style.sources.candidates.type, 'geojson');
+  assert.equal(style.sources.origin.type, 'geojson');
+  assert.notEqual(style.sources.candidates.data, style.sources.origin.data);
+});
